@@ -271,7 +271,7 @@ function paginaRegras() {
       'Os saldos transitam de mês para mês, dentro destes limites.',
       'No fecho de cada mês, se o saldo for superior a +50h, fica em +50h e <strong>as horas a mais perdem-se</strong>.',
       'No fecho de cada mês, se o saldo for inferior a −30h, <strong>as horas abaixo desse limite são descontadas no salário</strong> desse mês.',
-      'Os limites aplicam-se a partir de 1 de novembro de 2026. O saldo acumulado antes dessa data é <strong>saldo transitado</strong>: não tem limite e vai diminuindo à medida que é compensado.',
+      'A app e os limites aplicam-se a partir de 1 de dezembro de 2026. O saldo que tinhas nessa data é <strong>saldo transitado</strong>: não tem limite e vai diminuindo à medida que é compensado.',
     ]],
     ['Gestão do saldo', [
       'Geres o teu saldo de forma autónoma e consciente, procurando mantê-lo tão perto de zero quanto possível (art. 3.º).',

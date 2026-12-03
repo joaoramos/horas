@@ -30,7 +30,7 @@ export const REGRAS = {
   maxCaracteresObservacao: 300,
   semanasAnterioresEditaveis: 1,
   semanasFuturasEditaveis: 2,
-  inicioLimites: '2026-11-01',
+  inicioLimites: '2026-12-01',
   limitePositivo: 50 * 60,
   limiteNegativo: -30 * 60,
   // A partir de 80% de um limite, a app avisa que está perto

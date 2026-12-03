@@ -24,7 +24,7 @@ test('ao fim de semana, a semana corrente é a que vem', () => {
   assert.equal(segundaDeReferencia('2026-10-23'), '2026-10-19');
 });
 
-// Os limites (+50h / −30h) aplicam-se a partir de 1 de novembro de 2026.
+// Os limites (+50h / −30h) aplicam-se a partir de 1 de dezembro de 2026.
 
 test('antes do início dos limites, tudo conta para o saldo transitado', () => {
   const s = calcularSaldo({ saldoInicial: 70 * H, registos: [r('2026-10-27', -2 * H), r('2026-10-28', H)], hoje: '2026-10-30' });
@@ -36,38 +36,38 @@ test('antes do início dos limites, tudo conta para o saldo transitado', () => {
 test('o saldo transitado está isento dos limites e só diminui', () => {
   const s = calcularSaldo({
     saldoInicial: 70 * H,
-    registos: [r('2026-11-02', -2 * H), r('2026-11-03', H)],
-    hoje: '2026-12-01',
+    registos: [r('2026-12-02', -2 * H), r('2026-12-03', H)],
+    hoje: '2027-01-01',
   });
   // −2h abatem o transitado; +1h vai para o saldo com limites
   assert.equal(s.saldoTransitado, 68 * H);
   assert.equal(s.limites.saldo, H);
   assert.equal(s.saldoTotal, 69 * H);
-  assert.deepEqual(s.fechos, [{ data: '2026-11-30', antes: H, depois: H, perdidas: 0, aDescontar: 0 }]);
+  assert.deepEqual(s.fechos, [{ data: '2026-12-31', antes: H, depois: H, perdidas: 0, aDescontar: 0 }]);
 });
 
 test('no fecho do mês, as horas acima de +50h perdem-se', () => {
-  const s = saldo([r('2026-11-07', 30 * H), r('2026-11-14', 24 * H), r('2026-12-02', H)], '2026-12-03');
-  assert.deepEqual(s.fechos, [{ data: '2026-11-30', antes: 54 * H, depois: 50 * H, perdidas: 4 * H, aDescontar: 0 }]);
+  const s = saldo([r('2026-12-07', 30 * H), r('2026-12-14', 24 * H), r('2027-01-02', H)], '2027-01-03');
+  assert.deepEqual(s.fechos, [{ data: '2026-12-31', antes: 54 * H, depois: 50 * H, perdidas: 4 * H, aDescontar: 0 }]);
   assert.equal(s.saldoTotal, 51 * H);
 });
 
 test('no fecho do mês, as horas abaixo de −30h são descontadas no salário', () => {
-  const s = saldo([r('2026-11-10', -8 * H), r('2026-11-11', -8 * H), r('2026-11-12', -8 * H), r('2026-11-13', -8 * H)], '2026-12-01');
-  assert.deepEqual(s.fechos, [{ data: '2026-11-30', antes: -32 * H, depois: -30 * H, perdidas: 0, aDescontar: 2 * H }]);
+  const s = saldo([r('2026-12-10', -8 * H), r('2026-12-11', -8 * H), r('2026-12-12', -8 * H), r('2026-12-13', -8 * H)], '2027-01-01');
+  assert.deepEqual(s.fechos, [{ data: '2026-12-31', antes: -32 * H, depois: -30 * H, perdidas: 0, aDescontar: 2 * H }]);
   assert.equal(s.saldoTotal, -30 * H);
 });
 
 test('o mês só fecha depois de o último dia terminar', () => {
-  const registos = [r('2026-11-07', 52 * H)];
-  assert.equal(saldo(registos, '2026-11-30').fechos.length, 0);
-  assert.equal(saldo(registos, '2026-11-30').limites.estado, 'acima');
-  assert.equal(saldo(registos, '2026-11-30').limites.perdidasNoFecho, 2 * H);
-  assert.equal(saldo(registos, '2026-12-01').saldoTotal, 50 * H);
+  const registos = [r('2026-12-07', 52 * H)];
+  assert.equal(saldo(registos, '2026-12-31').fechos.length, 0);
+  assert.equal(saldo(registos, '2026-12-31').limites.estado, 'acima');
+  assert.equal(saldo(registos, '2026-12-31').limites.perdidasNoFecho, 2 * H);
+  assert.equal(saldo(registos, '2027-01-01').saldoTotal, 50 * H);
 });
 
 test('os saldos transitam de mês para mês', () => {
-  const s = saldo([r('2026-11-10', 10 * H), r('2026-12-10', 5 * H)], '2027-01-05');
+  const s = saldo([r('2026-12-10', 10 * H), r('2027-01-10', 5 * H)], '2027-02-05');
   assert.deepEqual(s.fechos.map((f) => f.depois), [10 * H, 15 * H]);
   assert.equal(s.saldoTotal, 15 * H);
 });
@@ -80,7 +80,7 @@ test('aviso quando está perto dos limites', () => {
 });
 
 test('hoje e os dias seguintes contam como planeados', () => {
-  const s = saldo([r('2026-11-02', H), r('2026-11-04', 2 * H)], '2026-11-04');
+  const s = saldo([r('2026-12-02', H), r('2026-12-04', 2 * H)], '2026-12-04');
   assert.equal(s.saldoTotal, H);
   assert.equal(s.saldoPrevisto, 3 * H);
   assert.equal(s.limites.previsto, 3 * H);
@@ -301,11 +301,12 @@ test('interpretar: o desvio vem dos blocos e do ajuste; sem blocos, da coluna ho
 
 test('preenchimento noturno: acrescenta os dias úteis sem registo, uma só vez', async () => {
   const env = { DEMO: '1' };
-  // De 1 a 9 de novembro há 6 dias úteis × 2 pessoas; a Mariana já tem os dias 2 e 3 nos dados de exemplo.
-  assert.equal(await preencherDias(env, '2026-11-10'), 10);
-  assert.equal(await preencherDias(env, '2026-11-10'), 0);
+  // De 1 a 9 de dezembro há 6 dias úteis (o dia 8 é feriado) × 2 pessoas; a Vera já tem o dia 1 nos dados de exemplo.
+  // Os dias antes de 1 de dezembro (início da app) não são preenchidos.
+  assert.equal(await preencherDias(env, '2026-12-10'), 11);
+  assert.equal(await preencherDias(env, '2026-12-10'), 0);
   const { carregarDadosAtuais } = await import('../src/dados.js');
-  const vera = (await carregarDadosAtuais(env)).registos.find((r) => r.funcionario === 'vera' && r.data === '2026-11-09');
+  const vera = (await carregarDadosAtuais(env)).registos.find((r) => r.funcionario === 'vera' && r.data === '2026-12-09');
   assert.deepEqual([vera.manha, vera.tarde, vera.minutos], [bloco(9 * H + 30, 14 * H), bloco(15 * H, 18 * H + 30), 0]);
 });
 
