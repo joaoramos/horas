@@ -295,6 +295,9 @@ function preencher(linhas) {
 // - enviarResumoSemanaAnterior: envia já o resumo da semana passada (ex.: se o de sábado falhou).
 // - criarAcionadorSemanal: correr uma vez para o envio automático (sábados, 18:00, hora de Lisboa).
 // - removerAcionadorSemanal: para parar o envio automático.
+// - verificarResumoSemanal: confirma se o acionador existe e quem recebe (não envia nada).
+// Cada envio, erro e mudança do acionador fica registado no separador Configuracao
+// (linhas acionador, ultimo_envio e ultimo_erro), para se ver na folha o que aconteceu.
 // Os destinatários ficam no separador Configuracao, na linha email_resumo (coluna valor).
 // ---------------------------------------------------------------------------------------------
 
@@ -305,6 +308,8 @@ const RESUMO = {
   fuso: 'Europe/Lisbon',
   horaDoEnvio: 18,
   url: 'https://horas.jardimdamata.pt',
+  // Início da app (igual a REGRAS.inicioLimites em src/saldo.js): antes disto, um dia sem registo não aparece
+  inicio: '2026-12-01',
   remetente: 'Horas — Jardim da Mata',
 };
 const MINUTOS_POR_DIA = 8 * 60;
@@ -332,27 +337,76 @@ function criarAcionadorSemanal() {
     .nearMinute(0)
     .inTimezone(RESUMO.fuso)
     .create();
+  registarEstado('acionador', 'Ligado: sábados por volta das 18:00 (Lisboa). Criado a ' + agoraEmLisboa());
   Logger.log('Acionador criado: resumo semanal aos sábados, por volta das 18:00 (hora de Lisboa).');
 }
 
 /** Para o envio automático do resumo. */
 function removerAcionadorSemanal() {
-  ScriptApp.getProjectTriggers()
-    .filter((t) => t.getHandlerFunction() === 'enviarResumoSemanal')
-    .forEach((t) => ScriptApp.deleteTrigger(t));
+  acionadoresDoResumo().forEach((t) => ScriptApp.deleteTrigger(t));
+  registarEstado('acionador', 'Desligado a ' + agoraEmLisboa());
+}
+
+/**
+ * Correr à mão para verificar a configuração: escreve no separador Configuracao (e no registo de
+ * execução) se o acionador existe e quem recebe o resumo. Não envia nada.
+ */
+function verificarResumoSemanal() {
+  const n = acionadoresDoResumo().length;
+  const estado = n ? 'Ligado: sábados por volta das 18:00 (Lisboa). Verificado a ' + agoraEmLisboa()
+    : 'NÃO EXISTE: correr criarAcionadorSemanal. Verificado a ' + agoraEmLisboa();
+  registarEstado('acionador', estado);
+  const destinatarios = lerDestinatarios();
+  Logger.log('Acionador: ' + estado);
+  Logger.log('Destinatários: ' + (destinatarios || 'nenhum (preencher email_resumo)'));
+  Logger.log('Quota de emails restante hoje: ' + MailApp.getRemainingDailyQuota());
+  return { acionadores: n, destinatarios };
+}
+
+function acionadoresDoResumo() {
+  return ScriptApp.getProjectTriggers().filter((t) => t.getHandlerFunction() === 'enviarResumoSemanal');
+}
+
+/** Escreve (ou atualiza) uma linha de estado no separador Configuracao, para se ver na folha o que aconteceu. */
+function registarEstado(chave, valor) {
+  const folha = SpreadsheetApp.getActive().getSheetByName(FOLHAS.configuracao);
+  if (!folha) return;
+  const linhas = folha.getDataRange().getValues();
+  const descricoes = {
+    acionador: 'Estado do envio automático (escrito pelo Apps Script)',
+    ultimo_envio: 'Último resumo enviado (escrito pelo Apps Script)',
+    ultimo_erro: 'Último erro ao enviar o resumo (escrito pelo Apps Script)',
+  };
+  for (let i = 1; i < linhas.length; i++) {
+    if (normalizarCabecalho(linhas[i][0]) === chave) {
+      folha.getRange(i + 1, 2).setValue(valor);
+      return;
+    }
+  }
+  folha.getRange(Math.max(linhas.length, 1) + 1, 1, 1, 3).setValues([[chave, valor, descricoes[chave] || '']]);
+}
+
+function agoraEmLisboa() {
+  return Utilities.formatDate(new Date(), RESUMO.fuso, 'yyyy-MM-dd HH:mm');
 }
 
 /** Envia o resumo da semana (segunda a domingo) que contém `data` ("AAAA-MM-DD"). */
 function enviarResumoDaSemana(data) {
-  const destinatarios = lerDestinatarios();
-  if (!destinatarios) {
-    throw new Error('Falta o destinatário: escrever o email na linha ' + RESUMO.chaveDestinatarios +
-      ', coluna valor, do separador ' + FOLHAS.configuracao + ' (correr configurar se o separador não existir).');
+  try {
+    const destinatarios = lerDestinatarios();
+    if (!destinatarios) {
+      throw new Error('Falta o destinatário: escrever o email na linha ' + RESUMO.chaveDestinatarios +
+        ', coluna valor, do separador ' + FOLHAS.configuracao + ' (correr configurar se o separador não existir).');
+    }
+    const resumo = resumoSemanal(data, hojeEmLisboaGs());
+    MailApp.sendEmail({ to: destinatarios, subject: resumo.assunto, body: resumo.texto, htmlBody: resumo.html, name: RESUMO.remetente });
+    registarEstado('ultimo_envio', agoraEmLisboa() + ' para ' + destinatarios + ': ' + resumo.assunto);
+    Logger.log('Resumo enviado para ' + destinatarios + ': ' + resumo.assunto);
+    return resumo;
+  } catch (erro) {
+    registarEstado('ultimo_erro', agoraEmLisboa() + ': ' + ((erro && erro.message) || erro));
+    throw erro;
   }
-  const resumo = resumoSemanal(data, hojeEmLisboaGs());
-  MailApp.sendEmail({ to: destinatarios, subject: resumo.assunto, body: resumo.texto, htmlBody: resumo.html, name: RESUMO.remetente });
-  Logger.log('Resumo enviado para ' + destinatarios + ': ' + resumo.assunto);
-  return resumo;
 }
 
 function lerDestinatarios() {
@@ -404,7 +458,7 @@ function resumoSemanal(data, hoje) {
       const diaUtil = diaDaSemanaGs(d) >= 1 && diaDaSemanaGs(d) <= 5;
       if (dia) linhas.push(dia);
       else if (diaUtil && feriados[d]) linhas.push({ data: d, estado: 'Feriado: ' + feriados[d], minutos: 0, trabalho: 0, observacao: '' });
-      else if (diaUtil) linhas.push({ data: d, estado: d < hoje ? 'Sem registo' : 'Ainda não registado', minutos: null, trabalho: null, observacao: '' });
+      else if (diaUtil && d >= RESUMO.inicio) linhas.push({ data: d, estado: d < hoje ? 'Sem registo' : 'Ainda não registado', minutos: null, trabalho: null, observacao: '' });
     }
     linhas.forEach((l) => {
       l.destaque = l.minutos !== null && Math.abs(l.minutos) > RESUMO.limiteDestaqueMinutos;

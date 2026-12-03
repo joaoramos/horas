@@ -152,6 +152,11 @@ O limite do destaque (`limiteDestaqueMinutos`), a hora e o endereço da app est�
 | `enviarResumoSemanaAnterior` | Envia já o resumo da semana passada (ex.: se o envio de sábado falhou). |
 | `criarAcionadorSemanal` | Liga o envio automático (sábados, 18:00, Europe/Lisbon). Pode correr-se outra vez sem duplicar. |
 | `removerAcionadorSemanal` | Desliga o envio automático. |
+| `verificarResumoSemanal` | Não envia nada: confirma se o acionador existe e quem recebe, e escreve o resultado em `Configuracao`. |
+
+Cada envio, erro e mudança do acionador fica escrito no separador `Configuracao`, nas linhas `acionador`, `ultimo_envio` e
+`ultimo_erro` (criadas pelo próprio script). Assim vê-se na folha, sem abrir o Apps Script, se o resumo de sábado saiu.
+Os dias úteis antes do início da app (`RESUMO.inicio`, igual a `REGRAS.inicioLimites`) sem registo não aparecem no resumo.
 
 Os destinatários estão no separador `Configuracao`, linha `email_resumo`, coluna `valor` (o email do executivo).
 Se estiver vazio, o envio dá erro e o Google avisa por email o dono do script. O Google corre o acionador perto da hora
@@ -196,7 +201,8 @@ Sempre que alterar o `Code.gs`, faça **Implementar › Gerir implementações �
 1. No separador `Configuracao`, escreva o email do executivo na coluna `valor` da linha `email_resumo`.
 2. No Apps Script, escolha `enviarResumoSemanal` e clique em **Executar**. Na primeira vez, o Google pede autorização para enviar
    emails e gerir acionadores: aceite. Confirme que o email chegou.
-3. Escolha `criarAcionadorSemanal` e clique em **Executar**. O acionador aparece em **Acionadores** (ícone do relógio).
+3. Escolha `criarAcionadorSemanal` e clique em **Executar**. O acionador aparece em **Acionadores** (ícone do relógio),
+   e a linha `acionador` de `Configuracao` passa a dizer "Ligado".
 
 **Atualizar uma folha antiga.** Sempre que o `Code.gs` traz colunas novas, depois de o colar:
 1. Corra outra vez a função `configurar`. Ela acrescenta as colunas que faltam: `dias_ferias`, `entrada_manha`, `saida_manha`, `entrada_tarde` e `saida_tarde` em `Funcionarios`, e `tipo`, `entrada_manha`, `saida_manha`, `entrada_tarde`, `saida_tarde`, `ajuste` e `observacao` em `Registos`. Também preenche o que estiver vazio: o horário habitual da Mariana (10:00–14:00 e 15:00–19:00) e da Vera (09:30–14:00 e 15:00–18:30), e 22 dias de férias para cada pessoa. Não apaga nem altera mais nada: as colunas antigas `entrada`, `saida` e `pausa` ficam, para os registos antigos.

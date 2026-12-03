@@ -66,7 +66,7 @@ function carregarScript(folhas, { fuso = 'Europe/Lisbon' } = {}) {
     return cadeia;
   };
   const contexto = vm.createContext({
-    MailApp: { sendEmail: (m) => emails.push(m) },
+    MailApp: { sendEmail: (m) => emails.push(m), getRemainingDailyQuota: () => 100 },
     ScriptApp: {
       WeekDay: { SATURDAY: 'SATURDAY' },
       newTrigger: novoAcionador,
@@ -282,6 +282,11 @@ test('Apps Script: resumo semanal por email, com os dias de mais de 2h em destaq
   };
   const script = carregarScript(folhas);
 
+  // Antes do início da app, os dias sem registo não aparecem
+  const antes = JSON.parse(JSON.stringify(script.correr("resumoSemanal('2026-11-28', '2026-12-03')")));
+  assert.deepEqual(antes.pessoas[1].linhas.map((l) => l.data), ['2026-11-23', '2026-11-24', '2026-11-27', '2026-11-28']);
+  script.correr("RESUMO.inicio = '2026-11-01'");
+
   // Sem destinatário, não envia e explica onde o pôr
   assert.throws(() => script.correr("enviarResumoDaSemana('2026-11-28')"), /email_resumo/);
   script.configurar();
@@ -322,6 +327,10 @@ test('Apps Script: resumo semanal por email, com os dias de mais de 2h em destaq
   assert.match(email.body, /Mariana, qui 26\/11: −8h \(dia tirado\) — Greve/);
   assert.match(email.body, /Mariana, ter 24\/11: \+2h15 \(10:00–14:00 e 15:00–21:00, ajuste \+15min\)/);
 
+  // O envio e o erro ficam registados na folha
+  const estado = (chave) => folhas.Configuracao.dados.find((l) => l[0] === chave)?.[1];
+  assert.match(estado('ultimo_envio'), /para executivo@exemplo.pt,outra@exemplo.pt: Horas: resumo da semana de 23 a 27 de novembro/);
+
   // Semana sem destaques
   folhas.Configuracao.dados[1][1] = 'executivo@exemplo.pt';
   const outra = script.correr("enviarResumoDaSemana('2026-12-30')");
@@ -329,10 +338,20 @@ test('Apps Script: resumo semanal por email, com os dias de mais de 2h em destaq
   assert.equal(script.emails[1].subject, 'Horas: resumo da semana de 28 de dezembro de 2026 a 1 de janeiro de 2027');
   assert.match(script.emails[1].body, /Nenhum dia com mais de 2h/);
 
-  // Acionador: sábados às 18:00 em Lisboa, sem duplicar
+  // Acionador: sábados às 18:00 em Lisboa, sem duplicar; o estado fica na folha
+  assert.equal(script.correr('verificarResumoSemanal()').acionadores, 0);
+  assert.match(estado('acionador'), /^NÃO EXISTE/);
   script.correr('criarAcionadorSemanal()');
+  assert.match(estado('acionador'), /^Ligado/);
   script.correr('criarAcionadorSemanal()');
   assert.deepEqual(script.acionadores.map((a) => [a.funcao, a.dia, a.hora, a.minuto, a.fuso]), [['enviarResumoSemanal', 'SATURDAY', 18, 0, 'Europe/Lisbon']]);
+  assert.equal(script.correr('verificarResumoSemanal()').acionadores, 1);
   script.correr('removerAcionadorSemanal()');
   assert.equal(script.acionadores.length, 0);
+  assert.match(estado('acionador'), /^Desligado/);
+
+  // Um erro fica registado e a função falha (o Google avisa o dono do script)
+  folhas.Configuracao.dados[1][1] = '';
+  assert.throws(() => script.correr("enviarResumoDaSemana('2026-11-28')"), /email_resumo/);
+  assert.match(estado('ultimo_erro'), /Falta o destinatário/);
 });
